@@ -1,0 +1,102 @@
+================================================================================
+SQL ASSESSMENT - DATA ANALYST POSITION
+================================================================================
+
+Instructions:
+- Write your SQL queries directly below each question
+- You may use any SQL dialect (PostgreSQL, MySQL, SQL Server, etc.)
+- Refer to melb_data.json for the table schema
+- Assume the data is loaded in a table named: melb_data
+
+================================================================================
+
+
+--------------------------------------------------------------------------------
+QUESTION 1
+--------------------------------------------------------------------------------
+
+Find all properties priced above their suburb's average price.
+
+Your query should return the relevant property details along with the suburb 
+average for comparison.
+
+
+-- Write your answer below this line:
+
+SELECT m.*,s.avg_price FROM melb_data m
+JOIN (
+    SELECT suburb, AVG(price) AS avg_price
+    FROM melb_data
+    GROUP BY suburb
+) s ON m.suburb = s.suburb
+WHERE m.price > s.avg_price;
+
+
+--------------------------------------------------------------------------------
+QUESTION 2
+--------------------------------------------------------------------------------
+
+Compare each suburb's first sale price to its last sale price.
+
+Your query should identify the earliest and latest sales per suburb and compute 
+the price difference or percentage change.
+
+
+-- Write your answer below this line:
+
+WITH ranked_sales AS (
+    SELECT suburb,
+           price,
+           sale_date,
+           ROW_NUMBER() OVER (PARTITION BY suburb ORDER BY sale_date) AS rn_asc,
+           ROW_NUMBER() OVER (PARTITION BY suburb ORDER BY sale_date DESC) AS rn_desc
+    FROM melb_data
+)
+SELECT suburb,
+       MAX(CASE WHEN rn_asc = 1 THEN price END) AS first_sale_price,
+       MAX(CASE WHEN rn_desc = 1 THEN price END) AS last_sale_price,
+       MAX(CASE WHEN rn_desc = 1 THEN price END) 
+       - MAX(CASE WHEN rn_asc = 1 THEN price END) AS price_difference,
+       ROUND(
+           (MAX(CASE WHEN rn_desc = 1 THEN price END) 
+           - MAX(CASE WHEN rn_asc = 1 THEN price END)) * 100.0
+           / MAX(CASE WHEN rn_asc = 1 THEN price END), 2
+       ) AS percentage_change
+FROM ranked_sales
+GROUP BY suburb;
+
+
+--------------------------------------------------------------------------------
+QUESTION 3
+--------------------------------------------------------------------------------
+
+For each region, find the top 5 real estate agents by total revenue.
+
+Your query should rank agents within each region based on their cumulative sales 
+value and return the top 5 per region.
+
+
+-- Write your answer below this line:
+
+SELECT region,
+       agent_id,
+       agent_name,
+       total_revenue
+FROM (
+    SELECT region,
+           agent_id,
+           agent_name,
+           SUM(price) AS total_revenue,
+           RANK() OVER (
+               PARTITION BY region
+               ORDER BY SUM(price) DESC
+           ) AS rank_in_region
+    FROM melb_data
+    GROUP BY region, agent_id, agent_name
+) ranked
+WHERE rank_in_region <= 5;
+
+
+================================================================================
+END OF ASSESSMENT
+================================================================================
